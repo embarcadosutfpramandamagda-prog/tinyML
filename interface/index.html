@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monitoramento da Turbina Eólica</title>
+  <style>
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: #1e5aa8;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+    body { display: flex; flex-direction: column; align-items: center; padding: 18px 12px 28px; box-sizing: border-box; }
+    .maquete { width: 100%; height: auto; display: block; }
+    .rotulo { fill: #ffffff; font-size: 15px; font-weight: bold; paint-order: stroke; stroke: #1e5aa8; stroke-width: 6px; stroke-linejoin: round; }
+    .linha-rotulo { stroke: #ffffff; stroke-width: 1.2; opacity: 0.7; }
+    .rotulo-g { opacity: 0; transition: opacity 0.15s; pointer-events: none; }
+    .rotulo-g.visivel { opacity: 1; }
+    .rotulo-g .rotulo { stroke: #0f3566; }
+    .alvo { cursor: help; outline: none; }
+    .veu { transition: opacity 0.15s; }
+    .painel-txt { fill: #ffffff; font-size: 15px; }
+    .painel-val { fill: #ffffff; font-size: 15px; font-weight: bold; }
+    .titulo { fill: #ffffff; font-size: 22px; font-weight: bold; }
+    .subtitulo { fill: #cfe0f7; font-size: 14px; }
+
+    /* ---------- clima real (visual inspirado no app Tempo) ---------- */
+    .local {
+      text-align: center; color: #fff; padding: 10px 26px 12px; border-radius: 16px; min-width: 190px;
+      background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.28);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    }
+    .local .rot { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; }
+    .local .cidade { font-size: 24px; font-weight: 500; margin: 2px 0; }
+    .local .agora { font-size: 15px; opacity: 0.95; }
+    .local .aviso { font-size: 11px; opacity: 0.7; margin-top: 3px; }
+    .local { position: relative; cursor: pointer; }
+    .local:hover, .local:focus-visible { background: rgba(255, 255, 255, 0.24); outline: none; }
+    .local .trocar { font-size: 11px; opacity: 0.75; margin-top: 4px; }
+    .busca {
+      position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 6; width: 330px;
+      background: rgba(23, 70, 135, 0.97); border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 14px;
+      padding: 10px; text-align: left; cursor: default; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3);
+    }
+    .busca[hidden] { display: none; }
+    .busca input {
+      width: 100%; box-sizing: border-box; font: 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      padding: 8px 10px; border-radius: 9px; border: none; background: rgba(255, 255, 255, 0.92); color: #1e3f73;
+    }
+    .busca ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 240px; overflow-y: auto; }
+    .busca li button, .busca .meu {
+      width: 100%; text-align: left; font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: #fff;
+      background: transparent; border: none; border-radius: 8px; padding: 7px 8px; cursor: pointer;
+    }
+    .busca li button small { display: block; opacity: 0.7; font-size: 12px; }
+    .busca li button:hover, .busca .meu:hover { background: rgba(255, 255, 255, 0.16); }
+    .busca .meu { margin-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.2); border-radius: 0 0 8px 8px; }
+    .busca .vazio { font-size: 13px; opacity: 0.75; padding: 6px 8px; }
+    .clima {
+      width: 100%; display: grid; gap: 14px; margin-top: 6px;
+      grid-template-columns: 1.05fr 1.45fr 0.75fr 1.15fr 1fr; align-items: stretch;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: #fff;
+    }
+    @media (max-width: 1100px) { .clima { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); } }
+    .card {
+      background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 18px;
+      padding: 10px 14px 12px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      display: flex; flex-direction: column; min-height: 170px;
+    }
+    .card .cab {
+      font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.68);
+      padding-bottom: 6px; margin-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .card .grande { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+    .card .txt { font-size: 13px; line-height: 1.4; }
+    .card .rodape { margin-top: auto; padding-top: 8px; font-size: 11px; color: rgba(255, 255, 255, 0.6); }
+    .card.alerta { background: rgba(120, 60, 40, 0.35); }
+    .card.alerta.ok { background: rgba(255, 255, 255, 0.14); }
+    .horas { display: flex; justify-content: space-between; gap: 4px; text-align: center; margin-top: 4px; }
+    .horas div { flex: 1; font-size: 13px; }
+    .horas .ic { font-size: 22px; margin: 4px 0; }
+    .horas .t { font-weight: 600; font-size: 15px; }
+    .horas .v { font-size: 11px; opacity: 0.75; margin-top: 2px; }
+    .barra { margin: 6px 0; }
+    .barra .trilho { position: relative; height: 22px; border-radius: 6px; background: rgba(0, 0, 0, 0.18); overflow: hidden; }
+    .barra .cheio { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: #ffffff; }
+    .barra .cheio.ontem { background: rgba(255, 255, 255, 0.45); }
+    .barra .nome { position: absolute; left: 8px; top: 3px; font-size: 13px; color: #1e3f73; font-weight: 600; }
+    .barra .nome.claro { color: #fff; }
+    .barra .val { float: right; font-size: 15px; font-weight: 600; }
+    .barra .linha { display: flex; align-items: center; gap: 10px; }
+    .barra .linha .trilho { flex: 1; }
+    .fonte { width: 100%; text-align: right; font-size: 11px; color: rgba(255, 255, 255, 0.6); margin-top: 6px; font-family: Arial, sans-serif; }
+    .fonte a { color: rgba(255, 255, 255, 0.8); }
+    .rodape-legenda { width: 100%; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; margin-top: 70px; }
+    .legenda { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; font: 13px Arial, sans-serif; color: #cfe0f7; }
+    .legenda .nota { margin-left: auto; }
+    .legenda .tr { display: inline-block; width: 26px; height: 0; margin-right: 8px; vertical-align: middle; border-top: 3px solid; }
+    .legenda .tr.energia { border-top: 4px solid #c0392b; box-shadow: 0 0 0 1.5px #1c1c1c; }
+    .legenda .tr.sinal { border-color: #1e88e5; }
+    .legenda .tr.dados { border-color: #fbc02d; }
+  </style>
+</head>
+<body>
+  <header class="topo">
+    <div aria-hidden="true"></div>
+  <div class="local" id="cartaoLocal" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false" title="Clique para escolher outro lugar">
+    <div class="rot" id="rotLocal">Minha localização</div>
+    <div class="cidade" id="cidade" aria-live="polite">Localizando…</div>
+    <div class="agora" id="agoraClima">--° | --</div>
+    <div class="aviso" id="avisoLocal"></div>
+    <div class="trocar">trocar lugar ▾</div>
+    <div class="busca" id="busca" hidden>
+      <input type="search" id="buscaCidade" placeholder="Buscar cidade… (ex.: Osório, Natal)" aria-label="Buscar cidade" autocomplete="off">
+      <ul id="resultados"></ul>
+      <button type="button" class="meu" id="usarMeuLocal">📍 Usar minha localização</button>
+    </div>
+  </div>
+    <div aria-hidden="true"></div>
+  </header>
+  <!-- Maquete do sistema eólico isolado (off-grid):
+       turbina + anemômetro → Raspberry Pi e baterias → fazenda.
+       A energia anda pelos fios; quando falta vento e a bateria baixa,
+       o Pi desliga a carga não essencial (a bomba de irrigação). -->
+  <svg id="cena" class="maquete" viewBox="0 70 1500 545" role="group"
+       aria-label="Maquete animada: a mini turbina eólica carrega as baterias, que alimentam uma pequena fazenda; o Raspberry Pi monitora tudo">
+    <defs>
+      <pattern id="isopor" width="10" height="10" patternUnits="userSpaceOnUse">
+        <rect width="10" height="10" fill="#f4f6f8"/>
+        <circle cx="5" cy="5" r="3.6" fill="#ffffff" stroke="#d9dee4" stroke-width="0.8"/>
+      </pattern>
+      <linearGradient id="grama" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#7fae3e"/>
+        <stop offset="1" stop-color="#4e8a2a"/>
+      </linearGradient>
+      <linearGradient id="caixaPi" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffffff"/>
+        <stop offset="1" stop-color="#e3e7ec"/>
+      </linearGradient>
+      <filter id="sombra" x="-20%" y="-20%" width="140%" height="160%">
+        <feDropShadow dx="0" dy="14" stdDeviation="12" flood-color="#0b2a55" flood-opacity="0.45"/>
+      </filter>
+      <filter id="brilho" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation="3" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+
+    <g id="bases"></g>
+    <g id="ventoFx"></g>
+    <g id="cabos"></g>
+    <g id="energia" filter="url(#brilho)"></g>
+    <g id="objetos"></g>
+    <g id="rotulos"></g>
+    <g id="painel"></g>
+  </svg>
+
+
+  <!-- clima real da localização, no formato dos widgets do app Tempo -->
+  <section class="clima" aria-label="Clima real na sua localização">
+    <div class="card alerta ok" id="cardAlerta">
+      <div class="cab">⚠️ Alertas</div>
+      <div class="grande" id="alertaTitulo">Carregando…</div>
+      <div class="txt" id="alertaTexto"></div>
+      <div class="rodape" id="alertaRodape">calculado a partir da previsão das próximas 24 h</div>
+    </div>
+    <div class="card">
+      <div class="cab" id="horasCab">🕒 Previsão por hora</div>
+      <div class="horas" id="horas"></div>
+    </div>
+    <div class="card" style="align-items:center">
+      <div class="cab" style="align-self:stretch">🌬️ Vento</div>
+      <svg id="bussola" viewBox="0 0 130 130" width="124" height="124" aria-label="Direção do vento"></svg>
+      <div class="txt" id="rajadaTxt" style="text-align:center">Rajadas: --</div>
+    </div>
+    <div class="card">
+      <div class="cab">📈 Vento hoje</div>
+      <div class="grande" id="ventoHojeTit">-- km/h</div>
+      <div class="txt" id="ventoHojeSub" style="opacity:.8"></div>
+      <svg id="graficoVento" viewBox="0 0 260 90" style="width:100%;height:auto;display:block" aria-label="Vento e rajadas ao longo do dia"></svg>
+      <div class="txt" id="resumoDia" style="font-size:12px;opacity:.85;margin-top:4px"></div>
+    </div>
+    <div class="card">
+      <div class="cab">📊 Comparação diária</div>
+      <div class="txt" id="compTexto">--</div>
+      <div class="barra">
+        <div class="linha"><div class="trilho"><div class="cheio" id="barHoje"></div><span class="nome">Hoje</span></div><span class="val" id="valHoje">--</span></div>
+      </div>
+      <div class="barra">
+        <div class="linha"><div class="trilho"><div class="cheio ontem" id="barOntem"></div><span class="nome claro">Ontem</span></div><span class="val" id="valOntem">--</span></div>
+      </div>
+    </div>
+  </section>
+  <!-- rodapé: legenda dos fios (fica lá embaixo para não tirar o foco da maquete) -->
+  <div class="rodape-legenda">
+    <div class="legenda">
+      <span><i class="tr energia"></i>cabo de energia</span>
+      <span><i class="tr sinal"></i>sinal do vento (anemômetro)</span>
+      <span><i class="tr dados"></i>dados dos sensores → Pi</span>
+      <span class="nota">bateria 12 V, 7 Ah · tempo acelerado: 1 s na tela = 10 min</span>
+    </div>
+  </div>
+  <div class="fonte">Clima: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) · Cidade: BigDataCloud</div>
+
+  <script>
+    const NS = 'http://www.w3.org/2000/svg';
+    const $ = (id) => document.getElementById(id);
+    function el(parent, tag, attrs, text) {
+      const e = document.createElementNS(NS, tag);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      if (text !== undefined) e.textContent = text;
+      parent.appendChild(e);
+      return e;
+    }
+    const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // aleatório com semente: a grama sai igual toda vez que abre
+    let semente = 7;
+    const rnd = () => (semente = (semente * 9301 + 49297) % 233280) / 233280;
+
+    /* ---------- bases de isopor com grama ---------- */
+    function base(x0, x1, y) {
+      const g = el($('bases'), 'g', { filter: 'url(#sombra)' });
+      el(g, 'polygon', { points: `${x0 + 55},${y} ${x1 - 55},${y} ${x1},${y + 70} ${x0},${y + 70}`, fill: 'url(#grama)' });
+      el(g, 'rect', { x: x0, y: y + 70, width: x1 - x0, height: 64, fill: 'url(#isopor)' });
+      const gr = el($('bases'), 'g', {});
+      const n = Math.round((x1 - x0) * 1.8);
+      for (let i = 0; i < n; i++) {
+        const t = rnd(), yy = y + 4 + t * 64;
+        const xx = x0 + 55 * (1 - t) + 4 + rnd() * (x1 - x0 - 110 * (1 - t) - 8);
+        const h = 3 + rnd() * 4;
+        el(gr, 'line', { x1: xx, y1: yy, x2: xx + (rnd() - 0.5) * 3, y2: yy - h, stroke: rnd() > 0.5 ? '#9cc85a' : '#3f7a22', 'stroke-width': 1.2 });
+      }
+    }
+    base(4, 1496, 430);     // uma base só, de ponta a ponta: geração · controle · fazenda
+
+    /* ---------- torres treliçadas ---------- */
+    function torre(g, cx, yBase, yTopo, largBase, largTopo, cor, esp) {
+      const n = 8;
+      const L = (y) => largTopo + (largBase - largTopo) * (y - yTopo) / (yBase - yTopo);
+      el(g, 'line', { x1: cx - largBase / 2, y1: yBase, x2: cx - largTopo / 2, y2: yTopo, stroke: cor, 'stroke-width': esp + 1 });
+      el(g, 'line', { x1: cx + largBase / 2, y1: yBase, x2: cx + largTopo / 2, y2: yTopo, stroke: cor, 'stroke-width': esp + 1 });
+      for (let i = 0; i < n; i++) {
+        const y1 = yTopo + (yBase - yTopo) * i / n, y2 = yTopo + (yBase - yTopo) * (i + 1) / n;
+        const w1 = L(y1) / 2, w2 = L(y2) / 2;
+        el(g, 'line', { x1: cx - w1, y1, x2: cx + w2, y2, stroke: cor, 'stroke-width': esp });
+        el(g, 'line', { x1: cx + w1, y1, x2: cx - w2, y2, stroke: cor, 'stroke-width': esp });
+        el(g, 'line', { x1: cx - w2, y1: y2, x2: cx + w2, y2, stroke: cor, 'stroke-width': esp });
+      }
+    }
+    const obj = $('objetos');
+    const desenho = () => el(obj, 'g', {});
+
+    function arbusto(x, y, r) {
+      el(obj, 'circle', { cx: x, cy: y, r, fill: '#3e7d2b' });
+      el(obj, 'circle', { cx: x - r * 0.5, cy: y - r * 0.4, r: r * 0.7, fill: '#5c9b37' });
+    }
+    function pedra(x, y) { el(obj, 'ellipse', { cx: x, cy: y, rx: 6, ry: 4, fill: '#b9a68a', stroke: '#8f7d63' }); }
+
+    // enfeites da primeira base
+    arbusto(90, 462, 22); arbusto(118, 474, 15); arbusto(505, 444, 17);
+    pedra(130, 480); pedra(146, 484); pedra(520, 466); pedra(536, 470);
+
+    // anemômetro
+    const ANEM = { cx: 170, cy: 168, r: 46 };
+    const gAnem = desenho();
+    torre(gAnem, ANEM.cx, 472, 192, 66, 14, '#1b1b1b', 3);
+    el(gAnem, 'rect', { x: ANEM.cx - 5, y: ANEM.cy - 2, width: 10, height: 28, fill: '#1b1b1b' });
+    const copos = el(gAnem, 'g', {});
+
+    // turbina
+    const TURB = { cx: 375, hubX: 357, hubY: 205, pa: 112 };
+    const gTurb = desenho();
+    el(gTurb, 'rect', { x: 340, y: 458, width: 70, height: 10, fill: '#f1f1ee', stroke: '#d4d4cc' });
+    torre(gTurb, TURB.cx, 460, 218, 54, 14, '#e2b64c', 3);
+    el(gTurb, 'ellipse', { cx: TURB.cx, cy: TURB.hubY, rx: 21, ry: 13, fill: '#f3f4f6', stroke: '#c9ced6' });
+    // sensor Hall + ímã no eixo: conta as voltas da turbina (RPM)
+    el(obj, 'rect', { x: 379, y: 220, width: 13, height: 9, rx: 2, fill: '#1c1c1c', stroke: '#fbc02d', 'stroke-width': 1 });
+    el(obj, 'path', { d: 'M385 229 C 386 260, 378 300, 380 330', fill: 'none', stroke: '#fbc02d', 'stroke-width': 1.5 });
+    const rotor = el(obj, 'g', {});
+    for (let i = 0; i < 3; i++) {
+      el(rotor, 'path', { d: `M${TURB.hubX} ${TURB.hubY} L${TURB.hubX - 8} ${TURB.hubY - TURB.pa} Q${TURB.hubX} ${TURB.hubY - TURB.pa - 10} ${TURB.hubX + 8} ${TURB.hubY - TURB.pa} Z`,
+        fill: '#fbfbfb', stroke: '#cfd5dc', transform: `rotate(${i * 120} ${TURB.hubX} ${TURB.hubY})` });
+    }
+    el(obj, 'circle', { cx: TURB.hubX, cy: TURB.hubY, r: 9, fill: '#ffffff', stroke: '#c9ced6' });
+
+    /* ---------- base do meio: controle ---------- */
+    // protoboard com LED de estado e buzzer
+    const gProto = desenho();
+    el(gProto, 'polygon', { points: '655,440 795,440 805,457 645,457', fill: '#f7f7f5', stroke: '#d6d6d0' });
+    el(gProto, 'rect', { x: 645, y: 457, width: 160, height: 7, fill: '#e6e6e0' });
+    el(gProto, 'rect', { x: 665, y: 446, width: 120, height: 2, fill: '#cfcfc8' });
+    const ledEstado = el(gProto, 'rect', { x: 690, y: 421, width: 10, height: 20, rx: 5, fill: '#2ecc71' });
+    el(gProto, 'rect', { x: 693, y: 439, width: 1.5, height: 5, fill: '#999' });
+    el(gProto, 'rect', { x: 696, y: 439, width: 1.5, height: 5, fill: '#999' });
+    el(obj, 'ellipse', { cx: 760, cy: 440, rx: 13, ry: 5, fill: '#222' });
+    el(obj, 'rect', { x: 747, y: 431, width: 26, height: 9, fill: '#222' });
+    el(obj, 'ellipse', { cx: 760, cy: 431, rx: 13, ry: 5, fill: '#333' });
+
+    // placa dos sensores (INA219 / MPU6050)
+    const gPlaca = desenho();
+    el(gPlaca, 'polygon', { points: '808,474 868,474 876,494 800,494', fill: '#6a3fa0', stroke: '#4b2a77' });
+    el(gPlaca, 'rect', { x: 800, y: 494, width: 76, height: 5, fill: '#4b2a77' });
+    el(gPlaca, 'rect', { x: 826, y: 478, width: 22, height: 11, fill: '#1c1c1c' });
+    [812, 820, 856, 864].forEach(x => el(gPlaca, 'circle', { cx: x, cy: 490, r: 1.8, fill: '#e8c547' }));
+
+    // Raspberry Pi
+    const gPi = desenho();
+    el(gPi, 'polygon', { points: '840,404 935,397 958,424 862,433', fill: 'url(#caixaPi)', stroke: '#cdd3da' });
+    el(gPi, 'polygon', { points: '862,433 958,424 958,458 862,468', fill: '#eceff3', stroke: '#cdd3da' });
+    el(gPi, 'polygon', { points: '840,404 862,433 862,468 840,438', fill: '#dde2e8', stroke: '#cdd3da' });
+    [[910, 434], [930, 432], [910, 446], [930, 444]].forEach(([x, y]) => el(gPi, 'rect', { x, y, width: 15, height: 9, fill: '#b8bec6' }));
+    el(gPi, 'circle', { cx: 950, cy: 432, r: 2.5, fill: '#2ecc71' });
+
+    // banco de baterias (3 células, com o nível de carga)
+    const niveis = [];
+    const BAT = { x: 652, y: 472, w: 38, h: 26, gap: 8 };
+    for (let i = 0; i < 3; i++) {
+      const x = BAT.x + i * (BAT.w + BAT.gap);
+      el(obj, 'rect', { x, y: BAT.y, width: BAT.w, height: BAT.h, rx: 4, fill: '#2b2f36', stroke: '#15181c' });
+      el(obj, 'rect', { x: x + 6, y: BAT.y - 5, width: 8, height: 5, fill: '#c0392b' });
+      el(obj, 'rect', { x: x + BAT.w - 14, y: BAT.y - 5, width: 8, height: 5, fill: '#444' });
+      el(obj, 'rect', { x: x + 5, y: BAT.y + 5, width: BAT.w - 10, height: BAT.h - 10, fill: '#11151a' });
+      niveis.push(el(obj, 'rect', { x: x + 5, y: BAT.y + 5, width: BAT.w - 10, height: 0, fill: '#2ecc71' }));
+    }
+    // carga da bateria escrita ao lado do banco
+    const textoCarga = el(obj, 'text', { x: BAT.x - 8, y: BAT.y + 19, 'text-anchor': 'end',
+      fill: '#ffffff', 'font-size': 14, 'font-weight': 'bold', 'paint-order': 'stroke', stroke: '#1e3f73', 'stroke-width': 4, 'stroke-linejoin': 'round' }, '');
+
+    /* ---------- fazenda ---------- */
+    // cerca no fundo
+    for (let x = 1060; x <= 1400; x += 22) el(obj, 'rect', { x, y: 412, width: 4, height: 20, fill: '#a07a4a' });
+    el(obj, 'rect', { x: 1060, y: 416, width: 344, height: 3, fill: '#a07a4a' });
+    el(obj, 'rect', { x: 1060, y: 425, width: 344, height: 3, fill: '#a07a4a' });
+
+    // plantação (fileiras) — irrigada pela bomba
+    for (let i = 0; i < 4; i++) {
+      const y = 470 + i * 9;
+      el(obj, 'line', { x1: 1250 - i * 6, y1: y, x2: 1425 + i * 6, y2: y, stroke: '#2f6b1c', 'stroke-width': 5, 'stroke-linecap': 'round' });
+      for (let x = 1256 - i * 6; x < 1420 + i * 6; x += 12) el(obj, 'circle', { cx: x, cy: y - 3, r: 3, fill: '#6fbf3a' });
+    }
+
+    // casa (carga essencial: luz)
+    el(obj, 'rect', { x: 1040, y: 412, width: 110, height: 62, fill: '#f2e6cf', stroke: '#c7b28a' });
+    el(obj, 'polygon', { points: '1030,414 1095,370 1160,414', fill: '#b5482f', stroke: '#8c3420' });
+    el(obj, 'rect', { x: 1085, y: 440, width: 20, height: 34, fill: '#7a4b2a' });
+    const janelasCasa = [
+      el(obj, 'rect', { x: 1052, y: 428, width: 22, height: 18, fill: '#ffd95a', stroke: '#8c6a3c' }),
+      el(obj, 'rect', { x: 1116, y: 428, width: 22, height: 18, fill: '#ffd95a', stroke: '#8c6a3c' })
+    ];
+
+    // celeiro (carga essencial: refrigeração do leite)
+    el(obj, 'rect', { x: 1168, y: 404, width: 82, height: 62, fill: '#c0392b', stroke: '#8e2a20' });
+    el(obj, 'polygon', { points: '1160,406 1209,370 1258,406', fill: '#7d2219' });
+    el(obj, 'rect', { x: 1192, y: 430, width: 34, height: 36, fill: '#f2f2f2' });
+    el(obj, 'line', { x1: 1192, y1: 430, x2: 1226, y2: 466, stroke: '#c0392b', 'stroke-width': 3 });
+    el(obj, 'line', { x1: 1226, y1: 430, x2: 1192, y2: 466, stroke: '#c0392b', 'stroke-width': 3 });
+    const janelaCeleiro = el(obj, 'circle', { cx: 1209, cy: 392, r: 7, fill: '#ffd95a', stroke: '#5e1a12' });
+
+    // caixa d'água + bomba de irrigação (carga NÃO essencial)
+    el(obj, 'rect', { x: 1395, y: 392, width: 6, height: 52, fill: '#7f8c8d' });
+    el(obj, 'rect', { x: 1427, y: 392, width: 6, height: 52, fill: '#7f8c8d' });
+    el(obj, 'rect', { x: 1390, y: 362, width: 48, height: 34, rx: 6, fill: '#3b7fc4', stroke: '#2a5f94' });
+    el(obj, 'rect', { x: 1404, y: 446, width: 26, height: 16, rx: 3, fill: '#5d6d7e' });
+    const luzBomba = el(obj, 'circle', { cx: 1417, cy: 454, r: 3.5, fill: '#2ecc71' });
+    el(obj, 'line', { x1: 1404, y1: 456, x2: 1300, y2: 466, stroke: '#2a5f94', 'stroke-width': 3 });
+
+    arbusto(1015, 468, 15); arbusto(1445, 476, 12);
+    pedra(1030, 485); pedra(1170, 486);
+
+    /* ---------- cabos e caminho da energia ---------- */
+    const cab = $('cabos');
+    const CAMINHOS = {
+      gerado: 'M410 462 C 480 470, 540 500, 600 494 S 640 480, 658 468',      // turbina → controle → baterias
+      bateria: 'M780 468 C 790 506, 900 508, 1000 486 S 1080 476, 1095 474',  // baterias → casa
+      celeiro: 'M1095 476 C 1140 478, 1180 470, 1209 466',                     // → celeiro
+      bomba: 'M1209 468 C 1280 476, 1350 470, 1417 462'                       // → bomba (não essencial)
+    };
+    const vento = 'M170 472 C 300 482, 500 486, 575 492 S 720 496, 802 488';                       // sinal do anemômetro → sensores
+    el(cab, 'path', { d: vento, fill: 'none', stroke: '#1e88e5', 'stroke-width': 3, opacity: 0.85 });
+    for (const k in CAMINHOS) {
+      el(cab, 'path', { d: CAMINHOS[k], fill: 'none', stroke: '#1c1c1c', 'stroke-width': 6, 'stroke-linecap': 'round' });
+      el(cab, 'path', { d: CAMINHOS[k], fill: 'none', stroke: '#c0392b', 'stroke-width': 2.5, 'stroke-linecap': 'round', opacity: 0.85 });
+    }
+    // fios de dados para o Pi
+    el(cab, 'path', { d: 'M872 478 C 885 470, 890 466, 888 458', fill: 'none', stroke: '#fbc02d', 'stroke-width': 3 });
+    el(cab, 'path', { d: 'M806 450 C 820 445, 830 438, 845 432', fill: 'none', stroke: '#43a047', 'stroke-width': 3 });
+
+    /* ---------- rótulos ---------- */
+    const rot = $('rotulos');
+    // os nomes ficam escondidos; aparecem ao passar o mouse (ou tocar) no item,
+    // que se destaca enquanto o resto da maquete escurece
+    const ITENS = [];
+    function rotulo(x1, y1, x2, y2, texto, anchor, area) {
+      const g = el(rot, 'g', { class: 'rotulo-g' });
+      el(g, 'line', { class: 'linha-rotulo', x1, y1, x2, y2 });
+      el(g, 'text', { class: 'rotulo', x: x2, y: y2 > y1 ? y2 + 16 : y2 - 8, 'text-anchor': anchor || 'middle' }, texto);   // rótulo embaixo: texto abaixo da linha
+      ITENS.push({ g, texto, area });
+    }
+    // cada rótulo: (ponto no objeto) → (ponta onde fica o nome)
+    rotulo(170, 150, 170, 112, 'Anemômetro', undefined, [108, 140, 124, 338]);
+    rotulo(390, 300, 470, 300, 'Mini turbina eólica', 'start', [243, 90, 230, 382]);
+    rotulo(392, 225, 480, 200, 'Sensor Hall (RPM)', 'start', [372, 214, 26, 20]);
+    rotulo(652, 452, 610, 392, 'Protoboard', 'end', [642, 436, 168, 32]);
+    rotulo(695, 419, 670, 360, 'LED de estado', undefined, [684, 414, 22, 34]);
+    rotulo(760, 424, 795, 360, 'Buzzer', undefined, [742, 422, 36, 26]);
+    rotulo(900, 396, 900, 330, 'Raspberry Pi (TinyML)', undefined, [836, 393, 126, 78]);
+    rotulo(712, 498, 712, 578, 'Banco de baterias (12 V)', undefined, [646, 462, 150, 40]);
+    rotulo(850, 499, 870, 578, 'Sensores (INA219 + MPU6050)', 'start', [797, 470, 84, 32]);
+    rotulo(1095, 368, 1095, 330, 'Casa', undefined, [1026, 366, 138, 112]);
+    rotulo(1209, 368, 1209, 300, 'Celeiro', undefined, [1156, 366, 106, 104]);
+    rotulo(1414, 360, 1414, 300, "Caixa d'água", undefined, [1384, 358, 60, 90]);
+    rotulo(1290, 486, 1250, 578, 'Plantação', undefined, [1236, 460, 206, 42]);
+    rotulo(1425, 462, 1405, 578, 'Bomba de irrigação', undefined, [1398, 442, 40, 24]);
+
+    /* ---------- destaque ao passar o mouse ---------- */
+    (function () {
+      const cena = $('cena'), defs = cena.querySelector('defs');
+      // máscara: tudo escuro, menos um "furo" no item destacado
+      const mask = el(defs, 'mask', { id: 'furo', maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: 1500, height: 720 });
+      el(mask, 'rect', { x: 0, y: 0, width: 1500, height: 720, fill: '#fff' });
+      const furo = el(mask, 'rect', { x: 0, y: 0, width: 0, height: 0, rx: 12, fill: '#000' });
+      const veu = el(cena, 'rect', { x: 0, y: 70, width: 1500, height: 540, fill: '#0b2a55', opacity: 0, mask: 'url(#furo)', 'pointer-events': 'none', class: 'veu' });
+      const moldura = el(cena, 'rect', { x: 0, y: 0, width: 0, height: 0, rx: 12, fill: 'none', stroke: '#ffe066', 'stroke-width': 2, opacity: 0, 'pointer-events': 'none', filter: 'url(#brilho)' });
+      cena.appendChild($('rotulos'));   // nomes por cima do véu
+      const alvos = el(cena, 'g', {});
+      let ativo = null;
+      function mostra(item) {
+        if (ativo === item) return;
+        if (ativo) ativo.g.classList.remove('visivel');
+        ativo = item;
+        if (!item) { veu.setAttribute('opacity', 0); moldura.setAttribute('opacity', 0); return; }
+        const [x, y, w, h] = item.area, m = 6;
+        for (const r of [furo, moldura]) { r.setAttribute('x', x - m); r.setAttribute('y', y - m); r.setAttribute('width', w + 2 * m); r.setAttribute('height', h + 2 * m); }
+        veu.setAttribute('opacity', 0.55); moldura.setAttribute('opacity', 0.9);
+        item.g.classList.add('visivel');
+      }
+      // áreas maiores primeiro, para as menores (LED, buzzer, sensor Hall…) ficarem por cima
+      [...ITENS].sort((a, b) => b.area[2] * b.area[3] - a.area[2] * a.area[3]).forEach(item => {
+        const [x, y, w, h] = item.area;
+        const r = el(alvos, 'rect', { x, y, width: w, height: h, fill: 'transparent', class: 'alvo', tabindex: 0, role: 'img', 'aria-label': item.texto });
+        r.addEventListener('pointerenter', () => mostra(item));
+        r.addEventListener('pointerleave', () => mostra(null));
+        r.addEventListener('focus', () => mostra(item));
+        r.addEventListener('blur', () => mostra(null));
+        r.addEventListener('click', (e) => { e.stopPropagation(); mostra(ativo === item ? null : item); });   // toque no celular
+      });
+      document.addEventListener('click', () => mostra(null));
+    })();
+
+    /* ---------- vento: risquinhos soprando da esquerda para a direita ---------- */
+    const RAJADAS = [];
+    for (let i = 0; i < 46; i++) {
+      const comp = 40 + rnd() * 70, curva = 3 + rnd() * 6;
+      const p = el($('ventoFx'), 'path', {
+        d: `M0 0 Q ${comp * 0.5} ${-curva} ${comp} 0 T ${comp * 1.6} ${curva * 0.6}`,
+        fill: 'none', stroke: '#ffffff', 'stroke-width': 1.6 + rnd() * 1.4, 'stroke-linecap': 'round', opacity: 0 });
+      RAJADAS.push({ p, x: rnd() * 1600 - 100, y: 95 + rnd() * 330, vel: 0.7 + rnd() * 0.6, fase: rnd() * 6.28, ordem: rnd() });
+    }
+    function sopra(v, dt, agora) {
+      // quanto mais vento: mais risquinhos, mais rápidos e mais visíveis
+      const quantos = Math.min(1, v / 10);
+      RAJADAS.forEach(r => {
+        r.x += (30 + v * 42) * r.vel * dt;
+        if (r.x > 1560) { r.x = -180; r.y = 95 + Math.random() * 330; }
+        const visivel = r.ordem < quantos && v > 0.8;
+        const ondula = Math.sin(agora / 700 + r.fase) * (4 + v);
+        r.p.setAttribute('transform', `translate(${r.x.toFixed(1)} ${(r.y + ondula).toFixed(1)})`);
+        r.p.setAttribute('opacity', visivel ? (0.18 + 0.4 * Math.min(1, v / 9)).toFixed(2) : 0);
+      });
+    }
+
+    /* ---------- vento ---------- */
+    // o vento da tela é o vento real do lugar (Open-Meteo). Enquanto o clima não carrega,
+    // ou se não houver internet, usa o roteiro simulado (ventando → calmaria → ventando).
+    let ventoAuto = true, ventoManual = 7;
+    function ventoNaMao(valor) { ventoAuto = false; ventoManual = Math.max(0, Math.min(12, valor)); }
+    let ventoAtual = 7, ventoSuave = 7;
+
+    /* ---------- simulação ---------- */
+    // roteiro de vento de 40 s que se repete: ventando → calmaria → volta o vento
+    function ventoEm(t) {
+      const c = t % 40;
+      let base;
+      if (c < 12) base = 7;
+      else if (c < 15) base = 7 - (c - 12) * 1.8;   // vento caindo
+      else if (c < 27) base = 1.6;                   // calmaria
+      else if (c < 30) base = 1.6 + (c - 27) * 1.8;  // vento voltando
+      else base = 7;
+      return Math.max(0, base + 0.6 * Math.sin(t * 2.1) + 0.4 * Math.sin(t * 5.3));
+    }
+    /* ---------- bateria: chumbo-ácido 12 V, 7 Ah, carregada pelo vento real ---------- */
+    const BATERIA = { capWh: 12 * 7, efCarga: 0.9 };   // 84 Wh; 10 % de perdas ao carregar
+    const ACELERA = 600;                                 // 1 s na tela = 600 s (10 min) reais
+    const CONSUMO = 1.2 + 0.8 + 2.0;                     // W: casa + celeiro + bomba (sempre ligadas)
+    // potência da mini turbina: começa a gerar acima de ~1,2 m/s e limita em 6,5 W
+    const potencia = (v) => Math.min(6.5, 0.03 * Math.pow(Math.max(0, v - 1.2), 3));
+    let soc = 0;                                         // a bateria começa vazia (%)
+    function atualizaBateria(v, dt) {
+      const saldo = potencia(v) - CONSUMO;               // + sobra energia (carrega), − falta (descarrega)
+      const wh = (saldo > 0 ? saldo * BATERIA.efCarga : saldo) * dt * ACELERA / 3600;
+      soc = Math.max(0, Math.min(100, soc + wh / BATERIA.capWh * 100));
+      const cor = soc > 60 ? '#2ecc71' : soc > 30 ? '#f1c40f' : '#e74c3c';
+      niveis.forEach(r => { const h = (BAT.h - 10) * soc / 100; r.setAttribute('height', h); r.setAttribute('y', BAT.y + 5 + (BAT.h - 10) - h); r.setAttribute('fill', cor); });
+      textoCarga.textContent = `${Math.round(soc)} % ${saldo > 0.05 && soc < 100 ? '▲' : saldo < -0.05 && soc > 0 ? '▼' : ''}`;
+    }
+
+    /* ---------- animação ---------- */
+    let t = 0, angRotor = 0, angCopos = 0, ultimo = performance.now();
+
+    function quadro(agora) {
+      const dt = Math.min(0.05, (agora - ultimo) / 1000); ultimo = agora;
+      if (!calmo) t += dt;
+      // vento: o real do lugar (com rajadas); sem internet, o roteiro simulado
+      const alvo = ventoAuto ? ventoEm(t)
+        : ventoRealAtivo && climaAtual ? ventoRealEm(t)
+        : Math.max(0, ventoManual + (ventoManual > 0 ? 0.3 * Math.sin(t * 2.1) + 0.2 * Math.sin(t * 5.3) : 0));
+      ventoSuave += (alvo - ventoSuave) * Math.min(1, dt * 2.5);
+      const v = ventoSuave;
+      ventoAtual = v;
+      sopra(v, calmo ? 0 : dt, agora);
+      atualizaBateria(v, calmo ? 0 : dt);
+
+      // turbina e anemômetro giram conforme o vento
+      angRotor += v * 60 * dt; angCopos += v * 0.9 * dt;
+      rotor.setAttribute('transform', `rotate(${angRotor % 360} ${TURB.hubX} ${TURB.hubY})`);
+      desenhaCopos();
+      requestAnimationFrame(quadro);
+    }
+
+    function desenhaCopos() {
+      copos.innerHTML = '';
+      const itens = [0, 1, 2].map(i => {
+        const a = angCopos + i * 2 * Math.PI / 3;
+        return { x: ANEM.cx + ANEM.r * Math.cos(a), y: ANEM.cy + ANEM.r * 0.28 * Math.sin(a), z: Math.sin(a) };
+      }).sort((p, q) => p.z - q.z);
+      itens.forEach(p => {
+        el(copos, 'line', { x1: ANEM.cx, y1: ANEM.cy, x2: p.x, y2: p.y, stroke: '#1b1b1b', 'stroke-width': 3 });
+        el(copos, 'circle', { cx: p.x, cy: p.y, r: 13 + 3 * p.z, fill: '#111', stroke: '#333', 'stroke-width': 2 });
+      });
+      el(copos, 'circle', { cx: ANEM.cx, cy: ANEM.cy, r: 6, fill: '#2a2a2a' });
+    }
+
+
+    /* ================= clima real (Open-Meteo) ================= */
+    // padrão quando a localização não é permitida: Ponta Grossa (UTFPR)
+    const PADRAO = { lat: -25.095, lon: -50.162, nome: 'Ponta Grossa' };
+    const CODIGOS = [
+      [[0], ['Ensolarado', 'Céu limpo'], '☀️', '🌙'], [[1], ['Predominantemente ensolarado', 'Poucas nuvens'], '🌤️', '🌙'],
+      [[2], 'Parcialmente nublado', '⛅', '☁️'], [[103], 'Predominantemente nublado', '🌥️', '☁️'],
+      [[3], 'Nublado', '☁️', '☁️'], [[45, 48], 'Nevoeiro', '🌫️', '🌫️'], [[51, 53, 55, 56, 57], 'Garoa', '🌦️', '🌧️'],
+      [[61, 63, 65, 66, 67], 'Chuva', '🌧️', '🌧️'], [[71, 73, 75, 77, 85, 86], 'Neve', '🌨️', '🌨️'],
+      [[80, 81, 82], 'Pancadas de chuva', '🌦️', '🌧️'], [[95], 'Trovoada', '⛈️', '⛈️'], [[96, 99], 'Trovoada com granizo', '⛈️', '⛈️']
+    ];
+    function codigo(c, dia = true) {
+      const k = CODIGOS.find(([lista]) => lista.includes(c)) || [[], '—', '🌡️', '🌡️'];
+      const nome = Array.isArray(k[1]) ? (dia ? k[1][0] : k[1][1]) : k[1];
+      return { nome, icone: dia ? k[2] : k[3] };
+    }
+    const PONTOS = ['N', 'NNE', 'NE', 'ENE', 'L', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
+    const direcao = (graus) => PONTOS[Math.round(graus / 22.5) % 16];
+    const kmh = (x) => Math.round(x) + ' km/h';
+    let climaAtual = null, ventoRealAtivo = false;
+    // vento real: média medida agora + rajadas
+    function ventoRealEm(t) {
+      const { ms, rajMs } = climaAtual, extra = Math.max(0, rajMs - ms);
+      return Math.max(0, ms * (1 + 0.12 * Math.sin(t * 2.1) + 0.06 * Math.sin(t * 5.3)) + extra * 0.8 * Math.pow(Math.max(0, Math.sin(t * 0.7)), 3));
+    }
+
+    function pegaLocal() {
+      return new Promise((ok) => {
+        if (!navigator.geolocation) return ok(null);
+        navigator.geolocation.getCurrentPosition(
+          (p) => ok({ lat: p.coords.latitude, lon: p.coords.longitude }),
+          () => ok(null), { timeout: 8000, maximumAge: 10 * 60 * 1000 });
+      });
+    }
+    async function nomeDaCidade(lat, lon) {
+      try {
+        const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=pt`);
+        const j = await r.json();
+        return j.city || j.locality || j.principalSubdivision || null;
+      } catch (e) { return null; }
+    }
+    // Usa a MÉDIA de dois modelos (Météo-France e ICON), que ficou mais perto do app Tempo
+    // da Apple do que o modo automático do Open-Meteo. Se falhar, usa o automático.
+    const MODELOS = ['meteofrance_seamless', 'icon_seamless'];
+    const VARS_C = 'temperature_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m';
+    const VARS_H = 'temperature_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,cloud_cover,precipitation';
+    const media = (vals) => { const v = vals.filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    function mediaDirecao(dirs, pesos) {            // média de ângulos (pela soma de vetores)
+      let x = 0, y = 0;
+      dirs.forEach((d, i) => { if (d == null) return; const w = pesos[i] ?? 1; x += w * Math.sin(d * Math.PI / 180); y += w * Math.cos(d * Math.PI / 180); });
+      return (Math.atan2(x, y) * 180 / Math.PI + 360) % 360;
+    }
+    function combina(j) {
+      const pega = (bloco, nome) => MODELOS.map(m => j[bloco][nome + '_' + m]);
+      const primeiro = (lista) => lista.find(x => x != null);
+      const n = j.hourly.time.length, h = { time: j.hourly.time };
+      const serie = (nome, fn) => { const cols = pega('hourly', nome); return Array.from({ length: n }, (_, i) => fn(cols.map(col => col ? col[i] : null))); };
+      h.temperature_2m = serie('temperature_2m', media);
+      // céu: média da cobertura de nuvens dos dois modelos (categorias parecidas com as do app Tempo);
+      // chuva/trovoada: só quando a média dos modelos indica chuva (≥ 0,1 mm/h)
+      const nuvens = serie('cloud_cover', media), chuva = serie('precipitation', media);
+      const codMod = serie('weather_code', (v) => v);
+      const ceu = (n) => n == null ? null : n < 15 ? 0 : n < 40 ? 1 : n < 65 ? 2 : n < 88 ? 103 : 3;
+      h.weather_code = codMod.map((cods, i) => {
+        const chove = (chuva[i] ?? 0) >= 0.1, cs = cods.filter(c => c != null);
+        if (chove) { const comChuva = cs.filter(c => c >= 51); if (comChuva.length) return Math.max(...comChuva); }
+        if (cs.some(c => c === 45 || c === 48) && cs.every(c => c >= 3)) return 45;   // nevoeiro, se os dois concordam que está fechado
+        return ceu(nuvens[i]) ?? primeiro(cs);
+      });
+      h.is_day = serie('is_day', primeiro);
+      h.wind_speed_10m = serie('wind_speed_10m', media);
+      h.wind_gusts_10m = serie('wind_gusts_10m', media);
+      h.precipitation_probability = serie('precipitation_probability', (v) => { const m = media(v); return m == null ? 0 : Math.round(m); });
+      // "agora": com vários modelos a API só devolve o agora de um deles, então o
+      // agora vem da média horária dos dois, interpolada pelo minuto atual
+      const cj = j.current, chave = cj.time.slice(0, 13) + ':00';
+      let i0 = h.time.indexOf(chave); if (i0 < 0) i0 = 24 + new Date().getHours();
+      const i1 = Math.min(n - 1, i0 + 1), fr = (parseInt(cj.time.slice(14, 16), 10) || 0) / 60;
+      const interp = (arr) => arr[i0] + (arr[i1] - arr[i0]) * fr;
+      const dirH = serie('wind_direction_10m', (v) => mediaDirecao(v, []));
+      const c = {
+        time: cj.time,
+        temperature_2m: interp(h.temperature_2m),
+        weather_code: fr < 0.5 ? h.weather_code[i0] : h.weather_code[i1],
+        is_day: cj.is_day ?? h.is_day[i0],
+        wind_speed_10m: interp(h.wind_speed_10m),
+        wind_gusts_10m: interp(h.wind_gusts_10m),
+        wind_direction_10m: mediaDirecao([dirH[i0], dirH[i1]], [1 - fr, fr])
+      };
+      // mínimo/máximo do dia: calcula em cada modelo e depois tira a média
+      // (a média hora a hora suavizaria os picos)
+      const doDia = (nome, k, fn) => media(pega('hourly', nome).map(col => {
+        const v = col ? col.slice(k * 24, k * 24 + 24).filter(x => x != null) : [];
+        return v.length ? fn(...v) : null;
+      }));
+      if (h.wind_speed_10m.some(x => x == null) || c.wind_speed_10m == null) throw new Error('dados incompletos');
+      return { current: c, hourly: h, daily: {
+        wind_gusts_10m_max: [doDia('wind_gusts_10m', 0, Math.max), doDia('wind_gusts_10m', 1, Math.max)],
+        vel_min_hoje: doDia('wind_speed_10m', 1, Math.min), vel_max_hoje: doDia('wind_speed_10m', 1, Math.max)
+      } };
+    }
+    async function buscaClima(lat, lon) {
+      const base = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
+        '&current=' + VARS_C + '&hourly=' + VARS_H + '&past_days=1&forecast_days=2&timezone=auto';
+      try {
+        const r = await fetch(base + '&models=' + MODELOS.join(','));
+        if (!r.ok) throw new Error('Open-Meteo ' + r.status);
+        return combina(await r.json());
+      } catch (e) {
+        const r = await fetch(base + '&daily=wind_gusts_10m_max');   // plano B: modelo automático
+        if (!r.ok) throw new Error('Open-Meteo ' + r.status);
+        return r.json();
+      }
+    }
+
+    function desenhaBussola(graus, vel) {
+      const b = $('bussola'); b.innerHTML = '';
+      const c = 65;
+      el(b, 'circle', { cx: c, cy: c, r: 56, fill: 'rgba(0,0,0,0.12)', stroke: 'rgba(255,255,255,0.35)' });
+      for (let i = 0; i < 72; i++) {
+        const a = i * 5 * Math.PI / 180, r1 = i % 6 === 0 ? 46 : 50;
+        el(b, 'line', { x1: c + r1 * Math.sin(a), y1: c - r1 * Math.cos(a), x2: c + 54 * Math.sin(a), y2: c - 54 * Math.cos(a),
+          stroke: 'rgba(255,255,255,' + (i % 6 === 0 ? 0.8 : 0.35) + ')', 'stroke-width': 1 });
+      }
+      [['N', 0], ['L', 90], ['S', 180], ['O', 270]].forEach(([t, g]) => {
+        const a = g * Math.PI / 180;
+        el(b, 'text', { x: c + 37 * Math.sin(a), y: c - 37 * Math.cos(a) + 4, 'text-anchor': 'middle', fill: '#fff', 'font-size': 11, 'font-weight': 700 }, t);
+      });
+      // seta: aponta para onde o vento vai (vem de "graus")
+      const g = el(b, 'g', { transform: `rotate(${graus + 180} ${c} ${c})` });
+      el(g, 'line', { x1: c, y1: c + 50, x2: c, y2: c - 44, stroke: '#fff', 'stroke-width': 2.5, 'stroke-linecap': 'round' });
+      el(g, 'polygon', { points: `${c},${c - 54} ${c - 6},${c - 42} ${c + 6},${c - 42}`, fill: '#fff' });
+      el(g, 'circle', { cx: c, cy: c + 50, r: 4, fill: 'none', stroke: '#fff', 'stroke-width': 2 });
+      el(b, 'circle', { cx: c, cy: c, r: 22, fill: '#2b63ad' });
+      el(b, 'text', { x: c, y: c + 2, 'text-anchor': 'middle', fill: '#fff', 'font-size': 17, 'font-weight': 700 }, Math.round(vel));
+      el(b, 'text', { x: c, y: c + 14, 'text-anchor': 'middle', fill: '#fff', 'font-size': 8 }, 'km/h');
+    }
+
+    function desenhaGrafico(vel, raj, idxAgora) {
+      const g = $('graficoVento'); g.innerHTML = '';
+      const W = 260, H = 90, base = 76, max = Math.max(10, ...raj) * 1.1;
+      const X = (i) => 4 + i * (W - 8) / 23, Y = (v) => base - v / max * (base - 6);
+      for (const h of [0, 6, 12, 18]) {
+        el(g, 'line', { x1: X(h), y1: 4, x2: X(h), y2: base, stroke: 'rgba(255,255,255,0.18)', 'stroke-dasharray': '2 3' });
+        el(g, 'text', { x: X(h), y: H - 2, 'text-anchor': h === 0 ? 'start' : 'middle', fill: 'rgba(255,255,255,0.7)', 'font-size': 9 }, String(h).padStart(2, '0') + 'h');
+      }
+      const area = vel.map((v, i) => `${X(i)},${Y(v)}`).join(' ');
+      el(g, 'polygon', { points: `${X(0)},${base} ${area} ${X(23)},${base}`, fill: 'rgba(77,208,225,0.45)' });
+      el(g, 'polyline', { points: area, fill: 'none', stroke: '#4dd0e1', 'stroke-width': 2 });
+      el(g, 'polyline', { points: raj.map((v, i) => `${X(i)},${Y(v)}`).join(' '), fill: 'none', stroke: '#ffffff', 'stroke-width': 1.3, 'stroke-dasharray': '3 2', opacity: 0.85 });
+      if (idxAgora >= 0 && idxAgora < 24) {
+        el(g, 'line', { x1: X(idxAgora), y1: 4, x2: X(idxAgora), y2: base, stroke: '#ffe066', 'stroke-width': 1.5 });
+        el(g, 'circle', { cx: X(idxAgora), cy: Y(vel[idxAgora]), r: 3.5, fill: '#ffe066' });
+      }
+    }
+
+    function mostraClima(d, cidade, aviso) {
+      const c = d.current, h = d.hourly;
+      const agora = codigo(c.weather_code, c.is_day === 1);
+      $('cidade').textContent = cidade;
+      $('agoraClima').textContent = `${Math.round(c.temperature_2m)}° | ${agora.nome}`;
+      $('avisoLocal').textContent = aviso || '';
+
+      // índice da hora atual no vetor horário (que começa ontem 00h)
+      const chave = c.time.slice(0, 13) + ':00';
+      let iAgora = h.time.indexOf(chave);
+      if (iAgora < 0) iAgora = 24 + new Date().getHours();
+      const hoje0 = 24;   // past_days=1 → hoje começa no índice 24
+
+      // previsão por hora (agora + 5)
+      const box = $('horas'); box.innerHTML = '';
+      for (let k = 0; k < 6; k++) {
+        const i = iAgora + k; if (i >= h.time.length) break;
+        const cod = codigo(h.weather_code[i], h.is_day[i] === 1);
+        const d2 = document.createElement('div');
+        d2.innerHTML = `<div>${k === 0 ? 'Agora' : h.time[i].slice(11, 13) + 'h'}</div><div class="ic">${cod.icone}</div>` +
+          `<div class="t">${Math.round(h.temperature_2m[i])}°</div><div class="v">💨 ${Math.round(h.wind_speed_10m[i])}</div>`;
+        box.appendChild(d2);
+      }
+      const prox = h.weather_code.slice(iAgora, iAgora + 6).map(x => codigo(x).nome);
+      $('horasCab').textContent = '🕒 ' + (prox.some(n => /Chuva|Garoa|Pancadas|Trovoada/.test(n))
+        ? 'Chuva prevista nas próximas horas' : 'Previsão por hora · vento em km/h');
+
+      // vento agora
+      desenhaBussola(c.wind_direction_10m, c.wind_speed_10m);
+      $('rajadaTxt').innerHTML = `vem do <b>${direcao(c.wind_direction_10m)}</b><br>rajadas de ${kmh(c.wind_gusts_10m)}<br>` +
+        `<span style="opacity:.75">${(c.wind_speed_10m / 3.6).toFixed(1).replace('.', ',')} m/s na turbina</span>`;
+
+      // vento hoje (gráfico)
+      const vel = h.wind_speed_10m.slice(hoje0, hoje0 + 24), raj = h.wind_gusts_10m.slice(hoje0, hoje0 + 24);
+      $('ventoHojeTit').textContent = `${kmh(c.wind_speed_10m)} ${direcao(c.wind_direction_10m)}`;
+      $('ventoHojeSub').textContent = `Rajadas de vento: ${kmh(c.wind_gusts_10m)}`;
+      desenhaGrafico(vel, raj, iAgora - hoje0);
+      $('resumoDia').innerHTML = `<b>Resumo diário</b><br>O vento vem do ${direcao(c.wind_direction_10m)} a ${kmh(c.wind_speed_10m)}. ` +
+        `Hoje a velocidade vai de ${Math.round(d.daily.vel_min_hoje ?? Math.min(...vel))} a ${kmh(d.daily.vel_max_hoje ?? Math.max(...vel))}, com rajadas de até ${kmh(d.daily.wind_gusts_10m_max[1] ?? Math.max(...raj))}.`;
+
+      // comparação com ontem (rajada máxima)
+      const [ontem, hoje] = d.daily.wind_gusts_10m_max;
+      const m = Math.max(ontem, hoje, 1);
+      $('barHoje').style.width = (hoje / m * 100) + '%'; $('barOntem').style.width = (ontem / m * 100) + '%';
+      $('valHoje').textContent = kmh(hoje); $('valOntem').textContent = kmh(ontem);
+      $('compTexto').textContent = `A rajada máxima de hoje está ${Math.abs(hoje - ontem) < 2 ? 'parecida com a' : hoje > ontem ? 'mais alta que a' : 'mais baixa que a'} de ontem.`;
+
+      // alertas calculados das próximas 24 h
+      const fim = Math.min(h.time.length, iAgora + 24), alertas = [];
+      let iMax = iAgora;
+      for (let i = iAgora; i < fim; i++) if (h.wind_gusts_10m[i] > h.wind_gusts_10m[iMax]) iMax = i;
+      const iTrov = h.weather_code.slice(iAgora, fim).findIndex(x => x >= 95);
+      const chuvaMax = Math.max(...h.precipitation_probability.slice(iAgora, fim).map(x => x || 0));
+      if (iTrov >= 0) alertas.push(['Tempestade', `Trovoada prevista por volta das ${h.time[iAgora + iTrov].slice(11, 13)}h. Rajadas fortes podem exigir frear o rotor da turbina.`]);
+      if (h.wind_gusts_10m[iMax] >= 50) alertas.push(['Rajadas fortes', `Rajadas de até ${kmh(h.wind_gusts_10m[iMax])} por volta das ${h.time[iMax].slice(11, 13)}h.`]);
+      if (chuvaMax >= 70) alertas.push(['Chuva provável', `Chance de chuva de até ${chuvaMax}% nas próximas 24 h.`]);
+      const vMed = vel.reduce((a, b) => a + b, 0) / vel.length;
+      if (vMed / 3.6 < 2) alertas.push(['Pouco vento hoje', `Média de ${(vMed / 3.6).toFixed(1).replace('.', ',')} m/s: a turbina vai gerar pouco e o banco de baterias deve ser poupado.`]);
+      const card = $('cardAlerta');
+      if (alertas.length) {
+        card.classList.remove('ok');
+        $('alertaTitulo').textContent = alertas[0][0];
+        $('alertaTexto').textContent = alertas[0][1];
+        $('alertaRodape').textContent = `mostrando 1 de ${alertas.length} alerta${alertas.length > 1 ? 's' : ''} · calculado da previsão das próximas 24 h`;
+      } else {
+        card.classList.add('ok');
+        $('alertaTitulo').textContent = 'Sem alertas';
+        $('alertaTexto').textContent = 'Nenhuma condição severa prevista nas próximas 24 h.';
+        $('alertaRodape').textContent = 'calculado a partir da previsão das próximas 24 h';
+      }
+
+      climaAtual = { ms: c.wind_speed_10m / 3.6, rajMs: c.wind_gusts_10m / 3.6 };
+      aplicaVentoReal();   // a turbina sempre usa o vento real do lugar
+    }
+
+    function semClima() {
+      $('cidade').textContent = 'Sem conexão';
+      $('agoraClima').textContent = 'não foi possível carregar o clima';
+      $('alertaTitulo').textContent = '—';
+    }
+
+    // a turbina gira com o vento medido agora na localização
+    function aplicaVentoReal() {
+      if (!climaAtual) return;
+      ventoNaMao(climaAtual.ms);
+      ventoRealAtivo = true;
+    }
+
+    let localSalvo = null;
+    try { localSalvo = JSON.parse(localStorage.getItem('p3_local')) || null; } catch (e) { localSalvo = null; }
+    async function atualizaClima() {
+      try {
+        $('rotLocal').textContent = localSalvo && localSalvo.escolhido ? 'Local escolhido' : 'Minha localização';
+        if (!localSalvo) {
+          const p = await pegaLocal();
+          if (p) localSalvo = { ...p, nome: (await nomeDaCidade(p.lat, p.lon)) || 'Sua localização', aviso: '' };
+          else localSalvo = { ...PADRAO, aviso: 'localização não permitida · mostrando Ponta Grossa' };
+        }
+        mostraClima(await buscaClima(localSalvo.lat, localSalvo.lon), localSalvo.nome, localSalvo.aviso);
+      } catch (e) { semClima(); }
+    }
+    atualizaClima();
+    setInterval(atualizaClima, 10 * 60 * 1000);   // atualiza a cada 10 min
+
+    /* ---------- escolher outro lugar (busca de cidades do Open-Meteo) ---------- */
+    const cartao = $('cartaoLocal'), busca = $('busca'), campo = $('buscaCidade'), lista = $('resultados');
+    function abreBusca(abrir) {
+      busca.hidden = !abrir; cartao.setAttribute('aria-expanded', abrir);
+      if (abrir) { campo.value = ''; lista.innerHTML = ''; campo.focus(); }
+    }
+    cartao.addEventListener('click', (e) => { if (!busca.contains(e.target)) abreBusca(busca.hidden); });
+    cartao.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target === cartao) { e.preventDefault(); abreBusca(busca.hidden); }
+      if (e.key === 'Escape') { abreBusca(false); cartao.focus(); }
+    });
+    document.addEventListener('click', (e) => { if (!cartao.contains(e.target)) abreBusca(false); });
+    function escolheLugar(lugar) {
+      localSalvo = lugar;
+      try { lugar ? localStorage.setItem('p3_local', JSON.stringify(lugar)) : localStorage.removeItem('p3_local'); } catch (e) {}
+      abreBusca(false);
+      $('cidade').textContent = lugar ? lugar.nome : 'Localizando…';
+      atualizaClima();
+    }
+    $('usarMeuLocal').addEventListener('click', () => escolheLugar(null));
+    let esperaBusca = null;
+    campo.addEventListener('input', () => {
+      clearTimeout(esperaBusca);
+      const termo = campo.value.trim();
+      if (termo.length < 2) { lista.innerHTML = ''; return; }
+      esperaBusca = setTimeout(async () => {
+        try {
+          const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&language=pt&format=json&name=' + encodeURIComponent(termo));
+          const j = await r.json();
+          lista.innerHTML = '';
+          if (!j.results || !j.results.length) { lista.innerHTML = '<li class="vazio">Nenhuma cidade encontrada</li>'; return; }
+          j.results.forEach(res => {
+            const li = document.createElement('li'), bt = document.createElement('button');
+            bt.type = 'button';
+            bt.textContent = res.name;
+            const sub = document.createElement('small');
+            sub.textContent = [res.admin1, res.country].filter(Boolean).join(', ');
+            bt.appendChild(sub);
+            bt.addEventListener('click', () => escolheLugar({ lat: res.latitude, lon: res.longitude, nome: res.name, aviso: '', escolhido: true }));
+            li.appendChild(bt); lista.appendChild(li);
+          });
+        } catch (e) { lista.innerHTML = '<li class="vazio">Sem conexão para buscar</li>'; }
+      }, 350);
+    });
+
+    requestAnimationFrame(quadro);
+  </script>
+</body>
+</html>
