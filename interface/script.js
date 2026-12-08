@@ -468,6 +468,33 @@ function sopra(v, dt, agora) {
   });
 }
 
+/* ---------- vento no fundo da página (abaixo da maquete) ---------- */
+const fundoVento = document.createElement('div'); fundoVento.className = 'vento-fundo';
+const fundoSvg = el(fundoVento, 'svg', { width: '100%', height: '100%', preserveAspectRatio: 'none' });
+document.body.prepend(fundoVento);
+const RAJ_FUNDO = [];
+for (let i = 0; i < 34; i++) {
+  const comp = 50 + rnd() * 90, curva = 3 + rnd() * 6;
+  const p = el(fundoSvg, 'path', { d: `M0 0 Q ${comp * 0.5} ${-curva} ${comp} 0 T ${comp * 1.6} ${curva * 0.6}`,
+    fill: 'none', stroke: '#ffffff', 'stroke-width': 1.4 + rnd() * 1.2, 'stroke-linecap': 'round', opacity: 0 });
+  RAJ_FUNDO.push({ p, x: rnd() * 1.1, y: rnd(), vel: 0.7 + rnd() * 0.6, fase: rnd() * 6.28, ordem: rnd() });
+}
+function sopraFundo(v, dt, agora) {
+  const topo = $('cena').getBoundingClientRect().bottom + scrollY;
+  const alt = document.documentElement.scrollHeight;
+  fundoVento.style.top = topo + 'px'; fundoVento.style.height = Math.max(0, alt - topo) + 'px';
+  const W = fundoVento.clientWidth || innerWidth, H = fundoVento.clientHeight || 1;
+  const quantos = Math.min(1, v / 10);
+  RAJ_FUNDO.forEach(r => {
+    r.x += (30 + v * 42) * r.vel * dt / W;
+    if (r.x > 1.08) { r.x = -0.12; r.y = Math.random(); }
+    const visivel = r.ordem < quantos && v > 0.8;
+    const ond = Math.sin(agora / 700 + r.fase) * (4 + v);
+    r.p.setAttribute('transform', `translate(${(r.x * W).toFixed(1)} ${(r.y * (H - 20) + 10 + ond).toFixed(1)})`);
+    r.p.setAttribute('opacity', visivel ? (0.15 + 0.35 * Math.min(1, v / 9)).toFixed(2) : 0);
+  });
+}
+
 /* ---------- vento ---------- */
 // vento real (Open-Meteo); fallback: perfil simulado
 let ventoAuto = true, ventoManual = 7;
@@ -789,6 +816,7 @@ function quadro(agora) {
   const v = ventoSuave;
   ventoAtual = v;
   sopra(v, calmo ? 0 : dt, agora);
+  sopraFundo(v, calmo ? 0 : dt, agora);
   // rotor freado = sem geração
   atualizaBateria(freio ? 0 : v, calmo ? 0 : dt, modoSimulacao === 0);
 

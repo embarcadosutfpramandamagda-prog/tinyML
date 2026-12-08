@@ -338,3 +338,10 @@ body.natal .aberta .biscoito { transform-box: fill-box; transform-origin: 50% 10
 .mail-lado { padding: 12px 10px; }
 .mail-corpo { grid-template-columns: 150px 1fr; }
 .mail-end { font-size: 12.5px; }
+
+/* vento no fundo, atrás do monitor e da dupla */
+.vento-fundo { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+.vento-fundo svg { display: block; }
+body { position: relative; }
+.bms-remoto.final, .gavetas, .clima, .toasts { position: relative; z-index: 1; }
+.toasts { position: fixed; }
