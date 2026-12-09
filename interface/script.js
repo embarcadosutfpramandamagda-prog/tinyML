@@ -480,9 +480,10 @@ for (let i = 0; i < 34; i++) {
   RAJ_FUNDO.push({ p, x: rnd() * 1.1, y: rnd(), vel: 0.7 + rnd() * 0.6, fase: rnd() * 6.28, ordem: rnd() });
 }
 function sopraFundo(v, dt, agora) {
+  // do fim da maquete até o fim do monitor (não mede a página, para não esticá-la)
   const topo = $('cena').getBoundingClientRect().bottom + scrollY;
-  const alt = document.documentElement.scrollHeight;
-  fundoVento.style.top = topo + 'px'; fundoVento.style.height = Math.max(0, alt - topo) + 'px';
+  const fim = document.querySelector('.bms-remoto.final').getBoundingClientRect().bottom + scrollY;
+  fundoVento.style.top = topo + 'px'; fundoVento.style.height = Math.max(0, fim - topo) + 'px';
   const W = fundoVento.clientWidth || innerWidth, H = fundoVento.clientHeight || 1;
   const quantos = Math.min(1, v / 10);
   RAJ_FUNDO.forEach(r => {
